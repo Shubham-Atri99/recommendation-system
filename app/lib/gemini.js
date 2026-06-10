@@ -1,17 +1,31 @@
-
-
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 export async function getRecommendation({ fullName, qualification, experience, profession, goal }) {
-  
-  if (GEMINI_API_KEY) {
+  const apiKeyLoaded = Boolean(GROQ_API_KEY);
+  console.log(`GROQ_API_KEY ${apiKeyLoaded ? "loaded" : "not loaded"}`);
+
+  if (apiKeyLoaded) {
     try {
-      const prompt = `
-You are an academic advisor. Based on the profile below, recommend ONE of these programs:
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${GROQ_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: "llama-3.1-8b-instant",
+          max_tokens: 512,
+          temperature: 0.4,
+          messages: [
+            {
+              role: "system",
+              content: "You are an academic advisor. Always respond with valid JSON only. No markdown, no extra text.",
+            },
+            {
+              role: "user",
+              content: `You are an academic advisor. Based on the profile below, recommend ONE of these programs:
 - Certification Program
-- DBA (Doctor of Business Administration)  
+- DBA (Doctor of Business Administration)
 - PhD (Doctor of Philosophy)
 - Honorary Doctorate
 
@@ -28,42 +42,37 @@ Rules:
 - PhD: best for those wanting deep academic/research careers (usually needs a Master's)
 - Honorary Doctorate: only for highly accomplished individuals (10+ yrs) with exceptional impact
 
-Respond ONLY in this JSON format, no markdown, no explanation outside JSON:
+Respond ONLY in this exact JSON format. No markdown. No text before or after:
 {
-  "program": "<one of the four options>",
+  "program": "<one of the four options exactly>",
   "reason": "<2-3 sentence explanation tailored to this person>",
   "nextSteps": ["<step 1>", "<step 2>", "<step 3>"]
-}`;
-
-      const response = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: 512 },
+}`,
+            },
+          ],
         }),
       });
 
-      if (!response.ok) throw new Error(`Gemini API error: ${response.status}`);
+      if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(`Groq API error: ${response.status} — ${errData?.error?.message || "unknown"}`);
+      }
 
       const data = await response.json();
-      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-
-      
+      const raw = data?.choices?.[0]?.message?.content || "";
       const clean = raw.replace(/```json|```/g, "").trim();
       const parsed = JSON.parse(clean);
 
-      
       const valid = ["Certification Program", "DBA", "PhD", "Honorary Doctorate"];
-      if (!valid.includes(parsed.program)) throw new Error("Invalid program from Gemini");
+      if (!valid.includes(parsed.program)) throw new Error("Invalid program from Groq");
 
       return parsed;
     } catch (err) {
-      console.warn("Gemini failed, using rules-based fallback:", err.message);
+      console.warn("Groq API failed, using rules-based fallback:", err.message);
+      return rulesBasedRecommendation({ qualification, experience, profession, goal });
     }
   }
 
-  // ── Rules-based fallback ────────────────────────────────────────────────
   return rulesBasedRecommendation({ qualification, experience, profession, goal });
 }
 
@@ -73,7 +82,6 @@ function rulesBasedRecommendation({ qualification, experience, profession, goal 
   const goalLower = goal.toLowerCase();
   const profLower = profession.toLowerCase();
 
-  // Keyword helpers
   const isResearch = ["research", "academia", "professor", "scientist", "phd", "publish"].some(
     (k) => goalLower.includes(k)
   );
