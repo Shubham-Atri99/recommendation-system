@@ -23,7 +23,7 @@ export async function getRecommendation({ fullName, qualification, experience, p
             },
             {
               role: "user",
-              content: `You are an academic advisor. Based on the profile below, recommend ONE of these programs:
+              content: `You are an expert academic advisor. Review the profile below and recommend exactly one program from this list:
 - Certification Program
 - DBA (Doctor of Business Administration)
 - PhD (Doctor of Philosophy)
@@ -36,13 +36,15 @@ Profile:
 - Current Profession: ${profession}
 - Career Goal: ${goal}
 
-Rules:
-- Certification Program: good for early/mid career (0-4 yrs), skill gaps, career switches
-- DBA: best for business professionals (5+ yrs) who want applied research + leadership
-- PhD: best for those wanting deep academic/research careers (usually needs a Master's)
-- Honorary Doctorate: only for highly accomplished individuals (10+ yrs) with exceptional impact
+Decision guidance:
+- Honorary Doctorate: choose only for individuals with exceptional, widely recognized achievement, long-standing leadership/impact, and 15+ years of outstanding professional contribution.
+- PhD: choose for candidates with a strong research or academic career goal, a master’s-level qualification or higher, and a desire for deep academic/research work.
+- DBA: choose for business professionals with 5+ years of experience who are currently in management, leadership, executive, entrepreneurial, corporate, or strategy roles and want applied research, business leadership, strategic impact, or executive career growth.
+- Certification Program: choose for early/mid career professionals, skill gaps, career transitions, or those not yet ready for a doctorate-level path.
 
-Respond ONLY in this exact JSON format. No markdown. No text before or after:
+If the profile shows senior business leadership or a clear business/research application goal with 5+ years of experience, prefer DBA over Certification.
+
+Respond ONLY with valid JSON in this exact format. No markdown, no extra text, no explanation outside JSON:
 {
   "program": "<one of the four options exactly>",
   "reason": "<2-3 sentence explanation tailored to this person>",
