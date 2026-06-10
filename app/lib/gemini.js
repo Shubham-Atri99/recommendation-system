@@ -1,0 +1,123 @@
+
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+
+export async function getRecommendation({ fullName, qualification, experience, profession, goal }) {
+  
+  if (GEMINI_API_KEY) {
+    try {
+      const prompt = `
+You are an academic advisor. Based on the profile below, recommend ONE of these programs:
+- Certification Program
+- DBA (Doctor of Business Administration)  
+- PhD (Doctor of Philosophy)
+- Honorary Doctorate
+
+Profile:
+- Name: ${fullName}
+- Highest Qualification: ${qualification}
+- Years of Experience: ${experience}
+- Current Profession: ${profession}
+- Career Goal: ${goal}
+
+Rules:
+- Certification Program: good for early/mid career (0-4 yrs), skill gaps, career switches
+- DBA: best for business professionals (5+ yrs) who want applied research + leadership
+- PhD: best for those wanting deep academic/research careers (usually needs a Master's)
+- Honorary Doctorate: only for highly accomplished individuals (10+ yrs) with exceptional impact
+
+Respond ONLY in this JSON format, no markdown, no explanation outside JSON:
+{
+  "program": "<one of the four options>",
+  "reason": "<2-3 sentence explanation tailored to this person>",
+  "nextSteps": ["<step 1>", "<step 2>", "<step 3>"]
+}`;
+
+      const response = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 512 },
+        }),
+      });
+
+      if (!response.ok) throw new Error(`Gemini API error: ${response.status}`);
+
+      const data = await response.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+
+      
+      const clean = raw.replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(clean);
+
+      
+      const valid = ["Certification Program", "DBA", "PhD", "Honorary Doctorate"];
+      if (!valid.includes(parsed.program)) throw new Error("Invalid program from Gemini");
+
+      return parsed;
+    } catch (err) {
+      console.warn("Gemini failed, using rules-based fallback:", err.message);
+    }
+  }
+
+  // ── Rules-based fallback ────────────────────────────────────────────────
+  return rulesBasedRecommendation({ qualification, experience, profession, goal });
+}
+
+function rulesBasedRecommendation({ qualification, experience, profession, goal }) {
+  const exp = parseInt(experience, 10) || 0;
+  const qualLower = qualification.toLowerCase();
+  const goalLower = goal.toLowerCase();
+  const profLower = profession.toLowerCase();
+
+  // Keyword helpers
+  const isResearch = ["research", "academia", "professor", "scientist", "phd", "publish"].some(
+    (k) => goalLower.includes(k)
+  );
+  const isBusiness = ["business", "management", "executive", "ceo", "leadership", "mba", "corporate"].some(
+    (k) => goalLower.includes(k) || profLower.includes(k)
+  );
+  const hasMasters = qualLower.includes("master") || qualLower.includes("mba") || qualLower.includes("phd");
+  const isHighlyAccomplished = exp >= 12;
+
+  let program, reason, nextSteps;
+
+  if (isHighlyAccomplished && (isBusiness || isResearch)) {
+    program = "Honorary Doctorate";
+    reason = `With ${exp}+ years of experience and significant professional impact, you are a strong candidate for an Honorary Doctorate. Your career trajectory and achievements reflect the kind of real-world contribution these awards recognise.`;
+    nextSteps = [
+      "Document your career achievements and impact metrics",
+      "Build relationships with universities where your work is relevant",
+      "Get formal nominations from professional bodies or industry leaders",
+    ];
+  } else if (isResearch && hasMasters) {
+    program = "PhD";
+    reason = `Your academic foundation (${qualification}) combined with a clear research-oriented goal makes a PhD the natural next step. It will give you the depth, credentials, and network to operate at the frontier of your field.`;
+    nextSteps = [
+      "Identify 3–5 potential PhD supervisors whose research aligns with your goals",
+      "Write a strong research proposal outlining your intended contribution",
+      "Apply for scholarships (UGC, CSIR, or university fellowships)",
+    ];
+  } else if (isBusiness && exp >= 5) {
+    program = "DBA";
+    reason = `As an experienced ${profession} with ${exp}+ years, a DBA bridges applied business leadership with academic rigour. It is designed exactly for practitioners like you who want to drive strategic change using research methods.`;
+    nextSteps = [
+      "Compare DBA programmes at ISB, IIM Executive, or international schools",
+      "Identify a business problem from your industry for your doctoral thesis",
+      "Review admissions requirements and GMAT/GRE score expectations",
+    ];
+  } else {
+    program = "Certification Program";
+    reason = `Given your current stage as a ${profession}, a targeted Certification Program is the fastest way to build the specific skills your career goal requires. It keeps your momentum going without a long time commitment.`;
+    nextSteps = [
+      "List 3–5 specific skill gaps between your current role and your goal",
+      "Research certifications on Coursera, edX, or NPTEL in those areas",
+      "Plan to complete one certification per quarter and showcase it on LinkedIn",
+    ];
+  }
+
+  return { program, reason, nextSteps };
+}
